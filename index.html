@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Employee churn predictor</title>
+<meta name="description" content="Enter an employee's details to see if the model predicts that they will stay or leave.">
+<style>
+  :root {
+    --wall: #cfe0da;      /* office wall */
+    --floor: #a9c3ba;
+    --ink: #14322c;
+    --quiet: #4d655f;
+    --line: #b9cbc5;
+    --paper: #ffffff;
+    --door: #e8a317;      /* the door */
+    --door-edge: #b87c06;
+    --leave: #a3261c;
+    --stay: #0b6b4a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 1rem/1.5 "Segoe UI", "Avenir Next", system-ui, sans-serif;
+  }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 40%); min-height: 100vh; }
+
+  /* Left: the form */
+  .entry { padding: 2.5rem clamp(1.25rem, 4vw, 4rem) 3rem; max-width: 52rem; justify-self: end; width: 100%; }
+  h1 { font-size: clamp(1.7rem, 3vw, 2.3rem); line-height: 1.15; margin: 0 0 .5rem; letter-spacing: -.01em; }
+  .intro { margin: 0 0 1.5rem; color: var(--quiet); max-width: 60ch; }
+  fieldset { border: 0; margin: 0; padding: 1.25rem 0 1.4rem; border-top: 1px solid var(--line); }
+  legend { font-weight: 700; font-size: 1.1rem; padding: 0; float: left; width: 100%; margin-bottom: .9rem; }
+  .fields { clear: both; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.1rem 1.75rem; }
+  .pair { grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); }
+  label, .group-label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: .3rem; }
+  .hint { display: block; font-weight: 400; color: var(--quiet); font-size: .85rem; }
+  input[type=text], input[type=number], select {
+    width: 100%; font: inherit; color: inherit; background: var(--paper);
+    border: 1.5px solid #6f8a82; border-radius: 4px; padding: .5rem .6rem;
+  }
+  input[aria-invalid=true] { border-color: var(--leave); border-width: 2px; }
+  .error { color: var(--leave); font-size: .87rem; margin: .3rem 0 0; }
+  .error:empty { display: none; }
+  .slider { display: grid; grid-template-columns: 1fr 3.2rem; align-items: center; gap: .75rem; }
+  .slider output { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  input[type=range] { width: 100%; accent-color: var(--ink); }
+  .choice { display: flex; gap: 1.25rem; padding-top: .35rem; }
+  .choice label { font-weight: 400; margin: 0; display: flex; gap: .45rem; align-items: center; }
+  input[type=radio] { accent-color: var(--ink); width: 1.1rem; height: 1.1rem; margin: 0; }
+  :focus-visible { outline: 3px solid var(--door); outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
+  button { font: inherit; font-weight: 700; border-radius: 4px; padding: .7rem 1.4rem; cursor: pointer; border: 1.5px solid var(--ink); }
+  .primary { background: var(--ink); color: #fff; }
+  .primary:hover { background: #21493f; }
+  .plain { background: transparent; color: var(--ink); }
+  .plain:hover { background: #eaf1ee; }
+
+  /* Right: the door and the result */
+  .answer { background: var(--wall); }
+  .sticky { position: sticky; top: 0; min-height: 100vh; display: flex; flex-direction: column; }
+  .scene { flex: 0 0 auto; height: 330px; position: relative; overflow: hidden; border-bottom: 10px solid var(--floor); perspective: 900px; perspective-origin: 50% 45%; }
+  .frame { position: absolute; bottom: 0; left: 50%; width: 156px; height: 272px; margin-left: -78px; background: #fff4c9; border: 9px solid #fff; border-bottom: 0; }
+  .door { position: absolute; inset: 0; background: var(--door); border-right: 4px solid var(--door-edge); transform-origin: left center; transform: rotateY(0deg); transition: transform .7s cubic-bezier(.3,.7,.3,1); }
+  .door::before { content: ""; position: absolute; left: 22px; right: 22px; top: 24px; height: 78px; background: #dff0f4; border: 4px solid var(--door-edge); }
+  .door::after { content: ""; position: absolute; right: 12px; top: 134px; width: 11px; height: 26px; border-radius: 6px; background: var(--ink); }
+  .result { padding: 1.75rem clamp(1.25rem, 3vw, 2.5rem) 2.5rem; max-width: 36rem; }
+  .result h2 { margin: 0 0 .4rem; font-size: 1.7rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .result.leave h2 { color: var(--leave); }
+  .result.stay h2 { color: var(--stay); }
+  .result p { margin: 0 0 .8rem; }
+  .chance { font-size: 1.1rem; }
+  .warning { background: #fff; border: 2px solid var(--ink); border-radius: 4px; padding: .7rem .9rem; }
+  .small { font-size: .9rem; color: #35504a; }
+  @media (max-width: 900px) {
+    .page { grid-template-columns: 1fr; }
+    .entry { justify-self: stretch; padding-top: 1.75rem; }
+    .sticky { position: static; min-height: 0; }
+    .scene { height: 250px; }
+    .frame { height: 205px; width: 122px; margin-left: -61px; }
+    .door::before { height: 56px; top: 18px; left: 16px; right: 16px; }
+    .door::after { top: 100px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .door { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <main class="entry">
+    <h1>Will this employee stay or leave?</h1>
+    <p class="intro">Enter the employee's details. A neural network trained on 11,999 HR records predicts the answer. Everything runs in your browser, and nothing you type is sent anywhere.</p>
+
+    <form id="form" novalidate>
+      <fieldset>
+        <legend>Employee</legend>
+        <div class="fields">
+          <div>
+            <label for="name">Name</label>
+            <input type="text" id="name" autocomplete="off" maxlength="60">
+          </div>
+          <div>
+            <label for="example">Fill in an example</label>
+            <select id="example"><option value="">Choose a test scenario</option></select>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Satisfaction and performance</legend>
+        <div class="fields">
+          <div>
+            <label for="satisfaction_level">Satisfaction level <span class="hint">0 = very low, 1 = very high</span></label>
+            <div class="slider"><input type="range" id="satisfaction_level" min="0" max="1" step="0.01" value="0.6"><output for="satisfaction_level">0.60</output></div>
+          </div>
+          <div>
+            <label for="last_evaluation">Last evaluation score <span class="hint">0 = very low, 1 = very high</span></label>
+            <div class="slider"><input type="range" id="last_evaluation" min="0" max="1" step="0.01" value="0.7"><output for="last_evaluation">0.70</output></div>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Workload</legend>
+        <div class="fields">
+          <div>
+            <label for="number_project">Number of projects</label>
+            <input type="number" id="number_project" min="0" max="20" step="1" inputmode="numeric" aria-describedby="number_project_e">
+            <p class="error" id="number_project_e"></p>
+          </div>
+          <div>
+            <label for="average_montly_hours">Average monthly hours</label>
+            <input type="number" id="average_montly_hours" min="0" max="500" step="1" inputmode="numeric" aria-describedby="average_montly_hours_e">
+            <p class="error" id="average_montly_hours_e"></p>
+          </div>
+          <div>
+            <label for="time_spend_company">Years at the company</label>
+            <input type="number" id="time_spend_company" min="0" max="50" step="1" inputmode="numeric" aria-describedby="time_spend_company_e">
+            <p class="error" id="time_spend_company_e"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Job details</legend>
+        <div class="fields pair">
+          <div>
+            <label for="Departments">Department</label>
+            <select id="Departments">
+              <option value="1">Sales</option><option value="2">Accounting</option><option value="3">HR</option>
+              <option value="4">Technical</option><option value="5">Support</option><option value="6">Management</option>
+              <option value="7">IT</option><option value="8">Product management</option><option value="9">Marketing</option>
+              <option value="10">R&amp;D</option>
+            </select>
+          </div>
+          <div>
+            <label for="salary">Salary level</label>
+            <select id="salary"><option value="1">Low</option><option value="2">Moderate</option><option value="3">High</option></select>
+          </div>
+          <div role="radiogroup" aria-labelledby="acc_l">
+            <span class="group-label" id="acc_l">Had a work accident?</span>
+            <div class="choice"><label><input type="radio" name="Work_accident" value="0" checked> No</label><label><input type="radio" name="Work_accident" value="1"> Yes</label></div>
+          </div>
+          <div role="radiogroup" aria-labelledby="pro_l">
+            <span class="group-label" id="pro_l">Promoted in the last 5 years?</span>
+            <div class="choice"><label><input type="radio" name="promotion_last_5years" value="0" checked> No</label><label><input type="radio" name="promotion_last_5years" value="1"> Yes</label></div>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="actions">
+        <button class="primary" type="submit">Predict</button>
+        <button class="plain" type="reset">Clear</button>
+      </div>
+    </form>
+  </main>
+
+  <aside class="answer" aria-label="Prediction">
+    <div class="sticky">
+      <div class="scene" aria-hidden="true"><div class="frame"><div class="door" id="door"></div></div></div>
+      <div class="result" id="result" aria-live="polite" tabindex="-1"></div>
+    </div>
+  </aside>
+</div>
+
+<script src="model.js"></script>
+<script>
+// ---------- The trained model (weights come from model.js, saved by the notebook) ----------
+function predictLeave(values) {
+  // Same steps as scikit-learn: scale the inputs, hidden layers with ReLU, sigmoid output
+  let layer = values.map((v, i) => (v - MODEL.mean[i]) / MODEL.scale[i]);
+  MODEL.coefs.forEach((W, k) => {
+    const last = k === MODEL.coefs.length - 1;
+    layer = MODEL.intercepts[k].map((bias, j) => {
+      let sum = bias;
+      for (let i = 0; i < layer.length; i++) sum += layer[i] * W[i][j];
+      return last ? 1 / (1 + Math.exp(-sum)) : Math.max(0, sum);
+    });
+  });
+  return layer[0];      // chance of leaving, 0 to 1
+}
+
+// ---------- Page ----------
+const $ = id => document.getElementById(id);
+const NUMBERS = {
+  number_project: "projects", average_montly_hours: "monthly hours", time_spend_company: "years at the company"
+};
+const LABELS = { satisfaction_level: "satisfaction level", last_evaluation: "evaluation score", ...NUMBERS };
+const RADIOS = ["Work_accident", "promotion_last_5years"];
+
+// Order: satisfaction, evaluation, projects, hours, years, accident, promotion, department, salary
+const EXAMPLES = [
+  ["1. Happy, normal workload", [0.80, 0.70, 4, 200, 3, 0, 0, 4, 2]],
+  ["2. Overworked and unhappy", [0.10, 0.88, 6, 275, 4, 0, 0, 1, 1]],
+  ["3. Not engaged, few projects", [0.40, 0.50, 2, 145, 3, 0, 0, 5, 1]],
+  ["4. Strong performer, long hours", [0.82, 0.92, 5, 245, 5, 0, 0, 7, 1]],
+  ["5. Same as 4, but normal hours", [0.82, 0.92, 5, 190, 5, 0, 0, 7, 1]],
+  ["6. Long service, promoted", [0.70, 0.75, 4, 180, 8, 0, 1, 6, 3]],
+  ["7. New employee (outside the data)", [0.60, 0.60, 1, 60, 0, 0, 0, 3, 2]]
+];
+EXAMPLES.forEach(([title], i) => $("example").add(new Option(title, i)));
+
+function readValue(feature) {
+  if (RADIOS.includes(feature)) return Number(document.querySelector(`input[name=${feature}]:checked`).value);
+  return $(feature).value === "" ? NaN : Number($(feature).value);
+}
+function writeValue(feature, value) {
+  if (RADIOS.includes(feature)) document.querySelector(`input[name=${feature}][value="${value}"]`).checked = true;
+  else $(feature).value = value;
+}
+function showSliders() {
+  document.querySelectorAll("input[type=range]").forEach(r => r.nextElementSibling.value = Number(r.value).toFixed(2));
+}
+function setError(feature, text) {
+  $(feature + "_e").textContent = text;
+  $(feature).setAttribute("aria-invalid", text ? "true" : "false");
+}
+function validate() {
+  let first = null;
+  for (const feature in NUMBERS) {
+    const box = $(feature), v = readValue(feature);
+    const bad = Number.isNaN(v) || !Number.isInteger(v) || v < +box.min || v > +box.max;
+    setError(feature, bad ? `Enter a whole number from ${box.min} to ${box.max}.` : "");
+    if (bad && !first) first = box;
+  }
+  if (first) first.focus();
+  return !first;
+}
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  el.textContent = text;            // textContent keeps typed names as plain text
+  if (cls) el.className = cls;
+  parent.append(el);
+}
+let hasResult = false;
+function showEmpty(text) {
+  hasResult = false;
+  const box = $("result");
+  box.className = "result"; box.replaceChildren();
+  add(box, "h2", "No prediction yet");
+  add(box, "p", text);
+  $("door").style.transform = "rotateY(0deg)";
+}
+function chanceText(p) {
+  if (p > 0.99) return "over 99%";
+  if (p < 0.01) return "under 1%";
+  return Math.round(p * 100) + "%";
+}
+function showResult(values) {
+  const p = predictLeave(values), leave = p > 0.5;
+  hasResult = true;
+  const name = $("name").value.trim() || "This employee";
+  const box = $("result");
+  box.className = "result " + (leave ? "leave" : "stay");
+  box.replaceChildren();
+  add(box, "h2", `${name} is likely to ${leave ? "leave" : "stay"}`);
+  add(box, "p", `Predicted chance of leaving: ${chanceText(p)}`, "chance");
+
+  const outside = Object.keys(LABELS).filter(f => {
+    const i = MODEL.features.indexOf(f);
+    return values[i] < MODEL.min[i] || values[i] > MODEL.max[i];
+  }).map(f => {
+    const i = MODEL.features.indexOf(f);
+    return `${LABELS[f]} (${MODEL.min[i]} to ${MODEL.max[i]})`;
+  });
+  if (outside.length) add(box, "p", `Do not rely on this result. The model has only seen employees in these ranges: ${outside.join(", ")}.`, "warning");
+  add(box, "p", `The model was correct for ${(MODEL.accuracy * 100).toFixed(1)}% of ${MODEL.testRows.toLocaleString("en")} test employees. Use the result to start a conversation, not to make a decision about someone.`, "small");
+  $("door").style.transform = `rotateY(${-78 * p}deg)`;
+  if (window.innerWidth <= 900) document.querySelector(".answer").scrollIntoView({ block: "start" });
+}
+
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  if (validate()) showResult(MODEL.features.map(readValue));
+  else showEmpty("Fix the marked boxes, then select Predict.");
+});
+$("form").addEventListener("reset", () => setTimeout(() => {
+  Object.keys(NUMBERS).forEach(f => setError(f, ""));
+  showSliders();
+  showEmpty("Fill in the form, then select Predict. The door opens wider when the chance of leaving is higher.");
+}));
+$("form").addEventListener("input", e => {
+  showSliders();
+  // An old result must not stay on screen after the details change
+  if (hasResult && e.target.id !== "example") showEmpty("The details have changed. Select Predict to update the result.");
+});
+$("example").addEventListener("change", e => {
+  if (e.target.value === "") return;
+  EXAMPLES[e.target.value][1].forEach((v, i) => writeValue(MODEL.features[i], v));
+  Object.keys(NUMBERS).forEach(f => setError(f, ""));
+  showSliders();
+  showEmpty("The example is filled in. Select Predict to see the result.");
+});
+
+if (typeof MODEL === "undefined") {
+  document.querySelector(".primary").disabled = true;
+  $("example").disabled = true;
+  $("result").textContent = "The model file is missing. Put model.js in the same folder as index.html, then reload the page.";
+} else {
+  showEmpty("Fill in the form, then select Predict. The door opens wider when the chance of leaving is higher.");
+}
+</script>
+</body>
+</html>
